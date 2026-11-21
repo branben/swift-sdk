@@ -64,6 +64,9 @@ import struct Foundation.Data
             let flags: CInt
             let device: UInt64
             let inode: UInt64
+            /// The raw file descriptor number this state was captured for. Used to detect
+            /// if the descriptor was replaced (e.g. by dup2 in tests) before restoreFlags.
+            let fd: Int32
         }
         private var inputState: DescriptorState?
         private var outputState: DescriptorState?
@@ -144,7 +147,10 @@ import struct Foundation.Data
                     throw MCPError.transportError(Errno(rawValue: CInt(errno)))
                 }
                 return DescriptorState(
-                    flags: flags, device: UInt64(truncatingIfNeeded: status.st_dev), inode: UInt64(truncatingIfNeeded: status.st_ino))
+                    flags: flags,
+                    device: UInt64(truncatingIfNeeded: status.st_dev),
+                    inode: UInt64(truncatingIfNeeded: status.st_ino),
+                    fd: fileDescriptor.rawValue)
             #else
                 // For platforms where non-blocking operations aren't supported
                 throw MCPError.internalError(
@@ -156,6 +162,7 @@ import struct Foundation.Data
             guard state.flags & O_NONBLOCK == 0 else { return }
             var status = stat()
             guard fstat(fileDescriptor.rawValue, &status) == 0,
+                state.fd == fileDescriptor.rawValue,
                 UInt64(truncatingIfNeeded: status.st_dev) == state.device,
                 UInt64(truncatingIfNeeded: status.st_ino) == state.inode
             else { return }
